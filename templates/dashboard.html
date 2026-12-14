@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>집콕두뇌 보호자 기록</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top" style="max-width:1100px">
+  <a class="brand" href="/">
+    <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#151515"/><path d="M11 19.5L20 12l9 7.5V28a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 11 28z" stroke="#fff" stroke-width="2.4" fill="none" stroke-linejoin="round"/><circle cx="20" cy="22.5" r="2.6" fill="#FFD23F"/></svg>
+    <span>집콕두뇌</span>
+  </a>
+  <span class="crumb">보호자 기록</span>
+  <div class="top-actions"><a class="btn ghost sm" href="/" style="display:inline-flex;align-items:center;text-decoration:none">훈련으로 돌아가기</a></div>
+</header>
+<div class="dash">
+  <h1>훈련 기록</h1>
+  <p class="note">훈련할 때마다 자동으로 저장돼요. 최근 7일 기록이에요.</p>
+  <div class="kpis">
+    <div class="kpi hi"><div class="n" id="k1">-</div><div class="l">오늘 순서 기억 정답률</div></div>
+    <div class="kpi"><div class="n" id="k2">-</div><div class="l">오늘 빠르게 집기 평균 반응 시간</div></div>
+    <div class="kpi"><div class="n" id="k3">-</div><div class="l">오늘 훈련 횟수</div></div>
+  </div>
+  <div class="charts">
+    <div class="chart"><h2>날짜별 순서 기억 정답률 (%)</h2><div class="bars" id="c1"></div><div class="days" id="d1"></div></div>
+    <div class="chart"><h2>날짜별 평균 반응 시간 (초)</h2><div class="bars" id="c2"></div><div class="days" id="d2"></div></div>
+  </div>
+  <div class="table-wrap"><table class="rec"><thead><tr><th>시각</th><th>미션</th><th>문제</th><th>결과</th></tr></thead><tbody id="rec"></tbody></table></div>
+</div>
+<script>
+let KO = {};
+const ko = (x) => KO[x] || x;
+function bars(el, dl, days, key, max, fmt) {
+  el.innerHTML = ''; dl.innerHTML = '';
+  if (!days.length) { el.innerHTML = '<p class="empty">아직 기록이 없어요</p>'; return; }
+  days.forEach((d, i) => {
+    const v = d[key];
+    const b = document.createElement('div');
+    b.className = 'b' + (i === days.length - 1 ? ' last' : '');
+    const h = v == null ? 0 : Math.max(4, Math.round(v / max * 170));
+    b.innerHTML = `<span>${v == null ? '-' : fmt(v)}</span><i style="height:${h}px"></i>`;
+    el.appendChild(b);
+    const s = document.createElement('span'); s.textContent = d.date.slice(5); dl.appendChild(s);
+  });
+}
+(async () => {
+  try { (await (await fetch('/api/config')).json()).objects.forEach((o) => { KO[o.en] = o.ko; }); } catch (e) {}
+  const st = await (await fetch('/api/stats')).json();
+  const days = st.days;
+  const today = days.length && days[days.length - 1].date === new Date().toISOString().slice(0, 10) ? days[days.length - 1] : null;
+  if (today) {
+    document.getElementById('k1').textContent = today.order_acc == null ? '-' : today.order_acc + '%';
+    document.getElementById('k2').textContent = today.grab_avg_rt == null ? '-' : today.grab_avg_rt + '초';
+    document.getElementById('k3').textContent = (today.order_total + today.grab_total) + '회';
+  }
+  bars(document.getElementById('c1'), document.getElementById('d1'), days, 'order_acc', 100, (v) => v + '%');
+  const maxRt = Math.max(1, ...days.map((d) => d.grab_avg_rt || 0));
+  bars(document.getElementById('c2'), document.getElementById('d2'), days, 'grab_avg_rt', maxRt, (v) => v.toFixed(2));
+  const tb = document.getElementById('rec');
+  st.recent.forEach((r) => {
+    const tr = document.createElement('tr');
+    const q = r.mission === 'order' ? (r.target || []).map(ko).join(' → ') : ko(r.target);
+    const res = r.correct ? (r.mission === 'grab' ? `성공 ${r.rt}초` : '정답')
+      : (r.timeout || r.how === 'timeout' ? '시간 초과' : r.how === 'wrong' ? `다른 물건 (${ko(r.picked)})` : '오답');
+    tr.innerHTML = `<td>${r.ts.replace('T', ' ').slice(5, 16)}</td><td>${r.mission === 'order' ? '순서 기억' : '빠르게 집기'}</td><td>${q}</td><td class="${r.correct ? 'res-ok' : 'res-ng'}">${res}</td>`;
+    tb.appendChild(tr);
+  });
+  if (!st.recent.length) tb.innerHTML = '<tr><td colspan="4" class="empty">아직 기록이 없어요</td></tr>';
+})();
+</script>
+</body>
+</html>

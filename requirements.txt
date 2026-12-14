@@ -1,0 +1,6 @@
+flask>=3.0
+pillow
+numpy
+scipy
+transformers>=4.45
+# SAM 2.1: pip install "git+https://github.com/facebookresearch/sam2.git"
